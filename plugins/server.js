@@ -17,6 +17,7 @@ const fs = require('fs');
 const pm2 = require("pm2");
 const git = simpleGit();
 
+
 const SECRET_REGEX = /(KEY|TOKEN|SESSION|SECRET|PASSWORD|DATABASE|API)/i;
 const isSecret = (key) => SECRET_REGEX.test(key);
 
@@ -88,7 +89,8 @@ System({
     const koyebEnv = await koyeb.setVar(KEY, value);
     await m.reply(koyebEnv);
   } else if (m.client.server === "RAILWAY") {
-    await railway.setVar(KEY, value, m);
+    await railway.setVar(KEY, value);
+    await m.send(`*_Successfully Set_* *${KEY}:${value}*\n_Restaring..._`);
   } else {
     const env = await changeVar(KEY, value);
     if (!env) return await m.send("*Error in changing variable*");
@@ -128,7 +130,8 @@ System({
       await koyeb.setVar(key, null);
       await message.reply(`_*deleted var ${key}*_`);
     } else if (message.client.server === "RAILWAY") {
-      await railway.setVar(key, null, message);
+      await railway.delVar(key);
+      await message.reply(`_*deleted var ${key}*_`);
     } else {
       const env = await changeVar(key, "");
       if (!env) return await message.reply("*Error in deleting variable*");
@@ -256,7 +259,7 @@ System({
     } else if (message.client.server === "RENDER") {
       await render.setVar("SUDO", setSudo);
     } else if (message.client.server === "RAILWAY") {
-      await railway.setVar("SUDO", setSudo, message);
+      await railway.setVar("SUDO", setSudo);
     } else {
       const env = await changeVar("SUDO", setSudo);
       if (!env) return await message.send("*Error set sudo*");
@@ -287,7 +290,7 @@ System({
   } else if (m.client.server === "RENDER") {
     await render.setVar("SUDO", newSudoList);
   } else if (m.client.server === "RAILWAY") {
-    await railway.setVar("SUDO", newSudoList, m);
+    await railway.setVar("SUDO", newSudoList);
   } else {
     const env = await changeVar("SUDO", newSudoList);
     if (!env) return await m.send("*Error set sudo*");
@@ -296,79 +299,71 @@ System({
   }
 });
 
-
 System({
     pattern: "update",
     fromMe: true,
     type: "server",
     desc: "Checks for update.",
-  }, async (message, match) => {
+}, async (message, match) => {
     try {
-      const server = message.client.server;
-      const branch = Config.BRANCH || "main";
-      const usesGit = server !== "HEROKU" && server !== "KOYEB";
-      if (!(await git.checkIsRepo())) {
-        await git.init();
-        await git.addRemote("origin", REPO_URL);
-      } else {
-        const remotes = await git.getRemotes(true);
-        const origin = remotes.find((r) => r.name === "origin");
-        if (!origin) await git.addRemote("origin", REPO_URL);
-        else if (origin.refs.fetch !== REPO_URL) await git.remote(["set-url", "origin", REPO_URL]);
-      };
-      await git.fetch("origin", branch);
-      const envBackup = fs.existsSync("./config.env") ? fs.readFileSync("./config.env", "utf8") : null;
-      const hasHead = await git.raw(["rev-parse", "--verify", "HEAD"]).then(() => true, () => false);
-      if (!hasHead && usesGit) {
-        await message.reply("*Syncing bot with the repository...*");
-        await git.raw(["checkout", "-f", "-B", branch, `origin/${branch}`]);
-        if (envBackup) fs.writeFileSync("./config.env", envBackup);
-        await message.reply("*Installing npm packages...*");
-        await shell("npm install --legacy-peer-deps");
-        if (server === "REPLIT") return await message.reply("_*Bot is updated, restart your application manually*_");
-        await message.reply("*Updated the bot. Restarting...*");
-        return setTimeout(() => process.exit(0), 1500);
-      };
-      const commits = hasHead ? await git.log([`HEAD..origin/${branch}`]) : { total: 0, all: [] };
-      if (commits.total === 0) {
-        return await message.reply(`_Jarvis is on the latest version: v${version}_`);
-      };
-      if (!["bot", "now", "jarvis"].includes((match || "").toLowerCase().trim())) {
-        let list = "*Updates available for Jarvis-md* \n\n";
-        commits.all.forEach((c, i) => (list += `${i + 1} ●  ${c.message}\n`));
+        const server = message.client.server;
+        const branch = Config.BRANCH || "main";
+        const doUpdate = ["bot", "now", "jarvis"].includes((match || "").toLowerCase().trim());
         const cmd = message.prefix ? `${message.prefix} update now` : "update now";
-        return await message.send(`${list}\n\n _type *${cmd}*_`);
-      };
-      if (server === "HEROKU") return await heroku.update(message);
-      if (server === "KOYEB") {
-        await message.reply("_*Building preparing 𐍮*_");
-        if (await koyeb.getStatus()) {
-          return await message.reply("_Please wait..._\n_Currently 2 instances are running in Koyeb, wait to stop one of them._");
-        }
-        return await message.reply(await koyeb.update());
-      };
-      await message.reply(`*Found ${commits.total} new update(s), updating...*`);
-      const changed = await git.diff(["--name-only", "HEAD", `origin/${branch}`]).catch(() => "package.json");
-      try {
-        await git.pull("origin", branch);
-      } catch {
-        await message.reply("*Conflict detected. Forcing update...*");
-        await git.reset(["--hard", `origin/${branch}`]);
-      }
-      if (envBackup) fs.writeFileSync("./config.env", envBackup);
-      if (changed.includes("package.json")) {
-        await message.reply("*Installing updated npm packages...*");
-        await shell("npm install --legacy-peer-deps");
-      };
-      if (server === "REPLIT") return await message.reply("_*Bot is updated, restart your application manually*_");
-      await message.reply("*Updated the bot with latest changes. Restarting...*");
-      setTimeout(() => process.exit(0), 1500);
-    } catch (error) {
-      console.error("Update error:", error.message || error);
-      await message.reply(`*Error updating bot:* \`\`\`${error.message || error}\`\`\``);
-    }
-  });
 
+        if (!(await git.checkIsRepo())) {
+            await git.init();
+            await git.addRemote("origin", REPO_URL);
+        } else {
+            const remotes = await git.getRemotes(true);
+            const origin = remotes.find((r) => r.name === "origin");
+            if (!origin) await git.addRemote("origin", REPO_URL);
+            else if (origin.refs.fetch !== REPO_URL) await git.remote(["set-url", "origin", REPO_URL]);
+        }
+
+        await git.fetch("origin", branch);
+        const hasHead = await git.raw(["rev-parse", "--verify", "HEAD"]).then(() => true, () => false);
+        const commits = hasHead ? await git.log([`HEAD..origin/${branch}`]) : { total: 0, all: [] };
+
+        if (hasHead && commits.total === 0) {
+            return await message.reply(`_Jarvis is on the latest version: v${version}_`);
+        }
+
+        if (!doUpdate) {
+            if (!hasHead) return await message.send(`_Bot is not synced with the repo._\n\n _type *${cmd}*_`);
+            let list = "*Updates available for Jarvis-md* \n\n";
+            commits.all.forEach((c, i) => (list += `${i + 1} ●  ${c.message}\n`));
+            return await message.send(`${list}\n\n _type *${cmd}*_`);
+        }
+
+        if (server === "HEROKU") return await heroku.update(message);
+
+
+        if (server === "RENDER") {
+            await message.reply("_*Triggering Render deploy (clearing cache)...*_");
+            const deploy = await render.update();
+            if (!deploy) return await message.reply("*Render service not found. Check RENDER_API and RENDER_APP_NAME.*");
+            let txt = "_*Deployment started..!*_\n\n";
+            txt += `*Deploy ID:* ${deploy.id}\n*Status:* ${deploy.status}\n`;
+            if (deploy.commit) txt += `*Commit:* ${deploy.commit.message}\n`;
+            txt += `\n${deploy.link}`;
+            return await message.reply(txt);
+        };
+
+        if (server === "KOYEB") {
+            await message.reply("_*Building preparing 𐍮*_");
+            if (await koyeb.getStatus()) {
+                return await message.reply("_Please wait..._\n_Currently 2 instances are running in Koyeb, wait to stop one of them._");
+            }
+            return await message.reply(await koyeb.update());
+        }
+
+        return await bot.update(message);
+    } catch (error) {
+        console.error("Update error:", error.message || error);
+        await message.reply(`*Error updating bot:* \`\`\`${error.message || error}\`\`\``);
+    }
+});
 
 System({
   pattern: "restart",
@@ -394,33 +389,23 @@ System({
   type: "server",
   desc: "change work type",
 }, async (message, value) => {
-  if (!value) {
-    return message.isGroup
-      ? await message.send("Choose mode", { values: [{ displayText: "private", id: "mode private" }, { displayText: "public", id: "mode public" }], onlyOnce: true, withPrefix: true, participates: [message.sender] }, "poll")
-      : await message.reply("_*mode private/public*_");
-  }
-  const workType = value.trim().toLowerCase();
-  if (workType !== "public" && workType !== "private") return await message.reply("_*mode private/public*_");
-  await message.send(`_*Work type changed to ${workType}*_`);
-  let env;
-  switch (message.client.server) {
-    case "HEROKU":
-      env = await heroku.setVar("WORK_TYPE", workType);
-      break;
-    case "KOYEB":
-      env = await koyeb.setVar("WORK_TYPE", workType);
-      break;
-    case "RENDER":
-      env = await render.setVar("WORK_TYPE", workType);
-      break;
-    case "RAILWAY":
-      env = await railway.setVar("WORK_TYPE", workType, message);
-      break;
-    default:
-      env = await changeVar("WORK_TYPE", workType);
-      if (!env) return await message.send("*Error in changing variable*");
-      await setData("WORK_TYPE", workType, !!workType, "vars");
-      await bot.restart();
-  }
-  if (!env) return await message.reply("*Error in changing variable*");
+    let Mode = Config.WORK_TYPE.toLowerCase().replace(/^./, c => c.toUpperCase());
+    if (!value) return await message.send(`Mode (Current: ${Mode})`, { values: [{ displayText: "Private", id: "mode private" }, { displayText: "Public", id: "mode public" }], onlyOnce: true, withPrefix: true, participates: [message.sender]}, "poll");
+    const workType = value.trim().toLowerCase();
+    if (workType !== "public" && workType !== "private") return await message.reply("_*mode private/public*_");
+    if (workType === Mode.toLowerCase()) return await message.reply(`Already ${workType}`);
+    await message.send(`_*Work type changed to ${workType}*_`);
+    let env;
+    switch (message.client.server) {
+        case "HEROKU": env = await heroku.setVar("WORK_TYPE", workType); break;
+        case "KOYEB": env = await koyeb.setVar("WORK_TYPE", workType); break;
+        case "RENDER": env = await render.setVar("WORK_TYPE", workType); break;
+        case "RAILWAY": env = await railway.setVar("WORK_TYPE", workType); break;
+        default:
+            env = await changeVar("WORK_TYPE", workType);
+            if (!env) return await message.send("*Error in changing variable*");
+            await setData("WORK_TYPE", workType, !!workType, "vars");
+            await bot.restart();
+    };
+    if (!env) return await message.reply("*Error in changing variable*");
 });

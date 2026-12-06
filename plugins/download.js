@@ -10,7 +10,7 @@ Jarvis - Loki-Xer
 ------------------------------------------------------------------------------------------------------------------------------------------------------*/
 
 const { System, isPrivate, config, toAudio, instaDL, apkDl, pinDl, spotifyMetaData, getPlaylistData, tiktokDl, spotifyAlbum } = require("../lib/");
-const { extractUrlsFromText, sleep, getJson, isUrl, IronMan, getBuffer } = require('./client/');
+const { extractUrlsFromText, sleep, getJson, isUrl, IronMan, getBuffer, resolveInstagramShare, isNeedResolve } = require('./client/');
 
 
 System({
@@ -101,7 +101,7 @@ System({
         };
     }));
     const chunks = [];
-    for (let i = 0; i < items.length; i += 60) chunks.push(items.slice(i, i + 30));
+    for (let i = 0; i < items.length; i += 60) chunks.push(items.slice(i, i + 60));
     for (let i = 0; i < chunks.length; i++) {
         await message.reply({
                 name: chunks.length > 1 ? `${result.title} ${i + 1}` : result.title,
@@ -162,15 +162,16 @@ System({
     type: 'download',
     desc: 'instagram downloader',
 }, async (message, match) => {
-    const url = (await extractUrlsFromText(match || message.reply_message?.text))[0];
+    let url = (await extractUrlsFromText(match || message.reply_message?.text))[0];
     if (!url) return await message.reply('Please provide an Instagram *url*'); 
     if (!isUrl(url)) return await message.reply("Please provide a valid Instagram *url*");
     if (!url.includes("instagram.com")) return await message.reply("*Please provide a valid Instagram url*");
+	if (isNeedResolve(url)) url = await resolveInstagramShare(url);
     const result = await instaDL(url);
     if (!result || result.length === 0) return await message.reply("*Exᴀᴍᴘʟᴇ: .story username/link*");
     if(result.length === 1) return await message.sendFromUrl(result[0].url, { caption: "*done ♥️*", quoted: message });
     const options = result.map((u, index) => ({ displayText:`${index + 1}/${result.length}`, id: `sendurl ${u.url}` }));
-    return await message.send("\n*Story downloader*\n", { values: options, withPrefix: true, participates: [message.sender] }, "poll");
+    return await message.send("\n*Instagram downloader*\n", { values: options, withPrefix: true, participates: [message.sender] }, "poll");
 });
 
 System({
@@ -191,8 +192,9 @@ System({
     }
     return await message.reply("*done ♥️*");
   };
-  const url = (await extractUrlsFromText(match))[0];
+  let url = (await extractUrlsFromText(match))[0];
   if (!url.includes("instagram.com")) return message.reply("_*Provide a valid Instagram story URL*_");
+  if (isNeedResolve(url)) url = await resolveInstagramShare(url);
   const result = await instaDL(url);
   if (!result || result.length === 0) return await message.reply("*Exᴀᴍᴘʟᴇ: .story username/link*");
   if(result.length === 1) return await message.sendFromUrl(result[0].url, { caption: "*done ♥️*", quoted: message });
