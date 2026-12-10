@@ -1,16 +1,16 @@
 {
     "$schema": "https://json.schemastore.org/package.json",
     "name": "jarvis",
-    "version": "5.0.4",
+    "version": "5.0.5",
     "versionName": "Spearow",
     "description": "A simple WhatsApp Bot Based On WhiskeySockets/Baileys",
     "main": "index.js",
     "type": "commonjs",
     "private": true,
     "scripts": {
-        "start": "pm2 start . --attach --name jarvis",
+        "start": "node lib/nativefix.js && pm2 start . --attach --name jarvis",
         "stop": "pm2 stop jarvis",
-        "dev": "node index.js",
+        "dev": "node lib/nativefix.js && node index.js",
         "restart": "pm2 restart jarvis",
         "logs": "pm2 logs jarvis",
         "status": "pm2 status"
