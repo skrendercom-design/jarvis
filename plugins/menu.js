@@ -82,7 +82,7 @@ ${await readMore()}
     });
 
     menu += ` ╰━━━━━━━━━━━┈⊷\n`;
-    menu += `\nMade with 🤍`;
+    menu += `\nPowered By Juno Gamer 🤍`;
 
     let url = `${config.BOT_INFO.split(';')[2]}`;
     
